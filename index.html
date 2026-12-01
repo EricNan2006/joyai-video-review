@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JoyAI 视频审片</title>
+<style>
+:root {
+  color-scheme: light;
+  --ink: #162a32;
+  --muted: #586b70;
+  --accent: #116257;
+  --rule: #d5ded9;
+  --paper: #f8faf7;
+  --sans: Inter, "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  font: 16px/1.5 var(--sans);
+  color: var(--ink); background: var(--paper);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, a { font: inherit; }
+button { cursor: pointer; }
+a { color: var(--accent); text-underline-offset: .2em; }
+button:focus-visible, a:focus-visible, video:focus-visible { outline: 3px solid #248f7a; outline-offset: 3px; }
+button:disabled { opacity: .48; cursor: default; }
+.bar { padding: 16px clamp(16px, 3.2vw, 54px); border-bottom: 1px solid var(--rule); background: #fff; }
+.bar-inner { max-width: 1700px; margin: auto; display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 1.29rem; letter-spacing: -.04em; font-weight: 740; }
+.bar-summary, .video-meta, .jump-label, .subtle { color: var(--muted); font-size: .87rem; }
+.shell { max-width: 1808px; margin: auto; display: grid; grid-template-columns: minmax(228px, 270px) minmax(0, 1fr); gap: clamp(24px, 3.5vw, 60px); padding: 26px clamp(16px, 3.2vw, 54px) 54px; }
+.sidebar { min-width: 0; }
+.nav { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; scrollbar-width: thin; padding: 0 8px 10px 0; }
+.group + .group { margin-top: 23px; }
+.group-title { margin: 5px 0; padding: 0 12px; color: var(--muted); font-weight: 700; letter-spacing: .04em; font-size: .77rem; }
+.case { display: flex; align-items: baseline; gap: 10px; justify-content: space-between; text-align: left; width: 100%; color: var(--ink); background: transparent; border: 0; padding: 8px 12px; border-radius: 5px; font-size: .92rem; }
+.case:hover, .mobile-toggle:hover, .jump:hover { background: #e9efeb; }
+.case[aria-current="true"] { background: #daeee6; color: #094f44; font-weight: 700; }
+.case-name { overflow-wrap: anywhere; }
+.case-time { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .74rem; font-weight: 500; }
+.mobile-toggle { display: none; }
+main { min-width: 0; }
+.headline { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.headline h2 { margin: 0; font-weight: 740; font-size: clamp(1.45rem, 2.8vw, 2.28rem); line-height: 1.3; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.video-meta { font-variant-numeric: tabular-nums; margin: 5px 0 0; }
+.method { font-size: .87rem; font-weight: 650; color: var(--accent); }
+.toolbar { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin: 20px 0 9px; }
+.modes { display: inline-flex; gap: 2px; padding: 3px; border-radius: 7px; background: #e8eeea; }
+.mode { border: 0; background: transparent; padding: 6px 14px; font-weight: 590; font-size: .88rem; border-radius: 4px; color: var(--muted); }
+.mode[aria-pressed="true"] { background: #fff; color: #0c5146; box-shadow: 0 1px 3px #14292526; }
+.mode:hover { color: var(--ink); }
+.open { flex: none; font-size: .86rem; }
+.stage { position: relative; overflow: hidden; border-radius: 7px; background: #101a21; }
+video { display: block; width: 100%; max-height: 66vh; min-height: 150px; aspect-ratio: var(--video-aspect, 16 / 9); object-fit: contain; background: #101a21; }
+.error { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 14px; color: #fff; text-align: center; background: #172831; }
+.error[hidden] { display: none; }
+.retry { background: #e2f4ea; border: 0; padding: 7px 16px; color: #0b443a; font-weight: 650; border-radius: 5px; }
+.scrub { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 12px 0 18px; border-bottom: 1px solid var(--rule); }
+.jump-label { margin-right: 4px; }
+.jump { padding: 4px 10px; border: 1px solid var(--rule); border-radius: 4px; background: #fff; color: var(--ink); font-size: .83rem; }
+.dimensions { margin-left: auto; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.prompt { margin: 20px 0 0; padding-left: 14px; border-left: 3px solid #80b39b; }
+.prompt h3 { margin: 0 0 5px; font-size: .82rem; color: var(--muted); }
+.prompt p { margin: 0; }
+body .prompt-en { margin-top: 4px; color: var(--muted); font-size: .89rem; overflow-wrap: anywhere; }
+@media (min-width: 1250px) { .shell { grid-template-columns: minmax(270px, 19%) minmax(0,1fr); } }
+@media (max-width: 780px) {
+  .shell { display: block; padding-top: 14px; }
+  .sidebar { margin-bottom: 20px; }
+  .mobile-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 5px; background: #fff; color: var(--ink); text-align: left; font-size: .9rem; }
+  .nav { display: none; position: static; margin-top: 8px; max-height: 44vh; }
+  .sidebar.expanded .nav { display: block; }
+  .toolbar { margin-top: 14px; }
+  .mode { padding-inline: 10px; }
+  .dimensions { margin-left: 5px; }
+}
+</style>
+</head>
+<body>
+<header class="bar"><div class="bar-inner"><h1>JoyAI 视频审片</h1><span class="bar-summary" id="summary"></span></div></header>
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <button class="mobile-toggle" id="mobile-toggle" type="button" aria-controls="cases" aria-expanded="false">选择视频组 <span aria-hidden="true">⌄</span></button>
+    <nav class="nav" id="cases" aria-label="视频组"></nav>
+  </aside>
+  <main>
+    <div class="headline"><h2 id="title"></h2><span class="method" id="method"></span></div>
+    <p class="video-meta" id="metadata"></p>
+    <div class="toolbar">
+      <div class="modes" id="modes" role="group" aria-label="视频版本">
+        <button class="mode" type="button" data-mode="comparison" aria-pressed="true">并排对照</button>
+        <button class="mode" type="button" data-mode="original" aria-pressed="false">原片</button>
+        <button class="mode" type="button" data-mode="edited" aria-pressed="false">编辑版</button>
+      </div>
+      <a class="open" id="open" href="#" target="_blank" rel="noopener">下载当前视频</a>
+    </div>
+    <div class="stage">
+      <video id="video" preload="metadata" playsinline controls aria-label="审片播放器"></video>
+      <div class="error" id="error" role="status" hidden><span>暂时无法播放。请检查网络连接，或单独打开视频。</span><button type="button" class="retry" id="retry">重新载入</button></div>
+    </div>
+    <div class="scrub" role="group" aria-label="播放位置">
+      <span class="jump-label">跳到</span>
+      <button class="jump" type="button" data-at="0">开头</button>
+      <button class="jump" type="button" data-at="0.5">中段</button>
+      <button class="jump" type="button" data-at="0.9">末段</button>
+      <span class="dimensions" id="dimensions"></span>
+    </div>
+    <section class="prompt" aria-labelledby="prompt-title">
+      <h3 id="prompt-title">编辑提示词</h3>
+      <p id="prompt-zh"></p>
+      <p class="prompt-en" id="prompt-en" lang="en"></p>
+    </section>
+  </main>
+</div>
+<script id="case-data" type="application/json">[{"id":"补测全片/attribute-jeep-yellow-147","title":"吉普车改黄","prompt":"Change the color of the foreground convertible Jeep from red to a bright, eye-catching yellow. Ensure the new yellow paint is vibrant and uniform across the hood, fenders, and visible body panels, while maintaining the original glossy finish and surface reflections. Keep the white hood stripe, chrome grille, and black trim details intact. Preserve the woman standing in the vehicle, the driver, their clothing, and the surrounding outdoor environment exactly as they appear in the source footage.","promptZh":"将前景敞篷吉普车的红漆改为亮黄色。保留白色条纹、镀铬格栅、黑色饰件、车上两人及周围环境。","method":"DyPE","group":"补测全片","frames":1433,"seconds":59.708333333333336,"src":{"original":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v01-original.mp4","edited":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v01-edited.mp4","comparison":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v01-comparison.mp4"},"sizes":{"original":"2560 × 1440","edited":"2560 × 1440","comparison":"1280 × 392"}},{"id":"补测全片/object-juicer-blender-188","title":"榨汁机换成搅拌机","prompt":"Replace the white and red juicer positioned on the left side of the table with a compact matte black blender of similar size and proportions. Ensure the new blender occupies the exact same spatial location and maintains the same orientation as the original appliance. Preserve the surrounding scene elements, including the amber plate, the bowl of whole tomatoes, and the bowl of tomato puree, keeping their positions and appearances unchanged. Maintain the original lighting, camera angle, and background details to ensure a seamless integration of the new object into the existing environment.","promptZh":"将桌面左侧的红白榨汁机换成大小相近的哑光黑色搅拌机。保持位置、朝向、琥珀色盘子、两碗番茄食材和背景。","method":"静态 NTK","group":"补测全片","frames":1433,"seconds":59.708333333333336,"src":{"original":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v02-original.mp4","edited":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v02-edited.mp4","comparison":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v02-comparison.mp4"},"sizes":{"original":"2560 × 1440","edited":"2560 × 1440","comparison":"1280 × 392"}},{"id":"DyPE 十例/long_0021","title":"岩石爆裂","prompt":"Make the large rock explode and disperse into particles.","promptZh":"让大岩石爆裂并散成颗粒。","method":"DyPE","group":"DyPE 十例","frames":662,"seconds":27.583333333333332,"src":{"original":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v03-original.mp4","edited":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v03-edited.mp4","comparison":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v03-comparison.mp4"},"sizes":{"original":"2560 × 1440","edited":"2560 × 1440","comparison":"1280 × 392"}},{"id":"DyPE 十例/long_0043","title":"海面变平静","prompt":"Make the sea surface calm and mirror-like.","promptZh":"让海面平静如镜。","method":"DyPE","group":"DyPE 十例","frames":582,"seconds":24.25,"src":{"original":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v04-original.mp4","edited":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v04-edited.mp4","comparison":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v04-comparison.mp4"},"sizes":{"original":"2560 × 1440","edited":"2560 × 1440","comparison":"1280 × 392"}},{"id":"DyPE 十例/long_0045","title":"晨间橙色调","prompt":"Change the outside scene to a morning orange tone.","promptZh":"把室外场景调成清晨的橙色。","method":"DyPE","group":"DyPE 十例","frames":252,"seconds":10.5,"src":{"original":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v05-original.mp4","edited":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v05-edited.mp4","comparison":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v05-comparison.mp4"},"sizes":{"original":"2560 × 1440","edited":"2560 × 1440","comparison":"1280 × 392"}},{"id":"DyPE 十例/long_0056","title":"赛博朋克风格","prompt":"Transform the scene into a cyberpunk style","promptZh":"把场景转换为赛博朋克风格。","method":"DyPE","group":"DyPE 十例","frames":196,"seconds":8.166666666666666,"src":{"original":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v06-original.mp4","edited":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v06-edited.mp4","comparison":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v06-comparison.mp4"},"sizes":{"original":"2560 × 1440","edited":"2560 × 1440","comparison":"1280 × 392"}},{"id":"DyPE 十例/long_0088","title":"马克杯换成书","prompt":"Replace the mug with a book","promptZh":"把马克杯替换成一本书。","method":"DyPE","group":"DyPE 十例","frames":350,"seconds":14.583333333333334,"src":{"original":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v07-original.mp4","edited":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v07-edited.mp4","comparison":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v07-comparison.mp4"},"sizes":{"original":"2560 × 1440","edited":"2560 × 1440","comparison":"1280 × 392"}},{"id":"DyPE 十例/long_0095","title":"人物缩小一半","prompt":"Scale the woman applying lipstick to be half of her original size","promptZh":"把正在涂口红的女性缩小为原来的一半。","method":"DyPE","group":"DyPE 十例","frames":359,"seconds":14.958333333333334,"src":{"original":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v08-original.mp4","edited":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v08-edited.mp4","comparison":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v08-comparison.mp4"},"sizes":{"original":"2560 × 1440","edited":"2560 × 1440","comparison":"1280 × 392"}},{"id":"DyPE 十例/long_0100","title":"薄雾清晨","prompt":"Change the weather to a misty morning.","promptZh":"把天气改为薄雾笼罩的清晨。","method":"DyPE","group":"DyPE 十例","frames":337,"seconds":14.041666666666666,"src":{"original":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v09-original.mp4","edited":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v09-edited.mp4","comparison":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v09-comparison.mp4"},"sizes":{"original":"2560 × 1440","edited":"2560 × 1440","comparison":"1280 × 392"}},{"id":"DyPE 十例/long_0117","title":"移除桥梁","prompt":"Remove the bridge from the video","promptZh":"从视频中移除桥梁。","method":"DyPE","group":"DyPE 十例","frames":529,"seconds":22.041666666666668,"src":{"original":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v10-original.mp4","edited":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v10-edited.mp4","comparison":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v10-comparison.mp4"},"sizes":{"original":"2560 × 1440","edited":"2560 × 1440","comparison":"1280 × 392"}},{"id":"DyPE 十例/short_0114","title":"霓虹篮球","prompt":"Replace the basketball with a neon-lit ball","promptZh":"把篮球替换成发出霓虹光的球。","method":"DyPE","group":"DyPE 十例","frames":105,"seconds":4.375,"src":{"original":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v11-original.mp4","edited":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v11-edited.mp4","comparison":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v11-comparison.mp4"},"sizes":{"original":"2560 × 1440","edited":"2560 × 1440","comparison":"1280 × 392"}},{"id":"DyPE 十例/short_0137","title":"在狗身后加雪人","prompt":"Add a snowman in the background of the dog","promptZh":"在狗身后的背景里添加一个雪人。","method":"DyPE","group":"DyPE 十例","frames":128,"seconds":5.333333333333333,"src":{"original":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v12-original.mp4","edited":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v12-edited.mp4","comparison":"https://github.com/EricNan2006/joyai-video-review/releases/download/screening-dec01/v12-comparison.mp4"},"sizes":{"original":"2560 × 1440","edited":"2560 × 1440","comparison":"1280 × 392"}}]</script>
+<script>
+(() => {
+  "use strict";
+  const data = JSON.parse(document.getElementById("case-data").textContent);
+  const byId = (name) => document.getElementById(name);
+  const video = byId("video");
+  const modeButtons = Array.from(document.querySelectorAll(".mode"));
+  const jumpButtons = Array.from(document.querySelectorAll(".jump"));
+  const caseButtons = [];
+  let selected = 0;
+  let mode = "comparison";
+  let pending = null;
+  let binding = null;
+  function duration(entry) {
+    return Number(entry.seconds);
+  }
+  function shortTime(seconds) {
+    const whole = Math.floor(seconds);
+    return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
+  }
+  function mobileMenu(open) {
+    byId("sidebar").classList.toggle("expanded", open);
+    byId("mobile-toggle").setAttribute("aria-expanded", String(open));
+  }
+  byId("mobile-toggle").addEventListener("click", () => {
+    mobileMenu(byId("mobile-toggle").getAttribute("aria-expanded") !== "true");
+  });
+  byId("summary").textContent = data.length + " 组 · " + data.reduce((sum, entry) => sum + Object.keys(entry.src).length, 0) + " 部视频";
+  if (!data.length) return;
+  const groups = new Map();
+  data.forEach((entry, index) => {
+    if (!groups.has(entry.group)) {
+      const group = document.createElement("section");
+      group.className = "group";
+      const heading = document.createElement("h3");
+      heading.className = "group-title";
+      heading.textContent = entry.group;
+      group.append(heading);
+      byId("cases").append(group);
+      groups.set(entry.group, group);
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "case";
+    const name = document.createElement("span");
+    name.className = "case-name";
+    name.textContent = entry.title;
+    const time = document.createElement("span");
+    time.className = "case-time";
+    time.textContent = shortTime(duration(entry));
+    button.append(name, time);
+    button.addEventListener("click", () => {
+      if (selected !== index) chooseCase(index);
+      mobileMenu(false);
+    });
+    groups.get(entry.group).append(button);
+    caseButtons.push(button);
+  });
+  function setJump(enabled) {
+    jumpButtons.forEach(button => { button.disabled = !enabled; });
+  }
+  function currentIntent() {
+    return pending || { time: video.currentTime || 0, play: !video.paused && !video.ended };
+  }
+  function loadSource(nextMode, intent) {
+    if (binding) binding.abort();
+    binding = new AbortController();
+    const options = { signal: binding.signal };
+    mode = nextMode;
+    pending = { time: intent.time, play: intent.play };
+    video.pause();
+    const entry = data[selected];
+    const href = new URL(entry.src[mode], document.baseURI).href;
+    byId("open").href = href;
+    byId("dimensions").textContent = "";
+    byId("error").hidden = true;
+    setJump(false);
+    modeButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
+    video.style.setProperty("--video-aspect", mode === "comparison" ? "1280 / 392" : "16 / 9");
+    video.addEventListener("loadedmetadata", () => {
+      if (video.currentSrc !== href || !pending) return;
+      const resume = pending;
+      pending = null;
+      const presentableEnd = Math.max(0, video.duration - 1 / 24);
+      if (resume.time > 0) video.currentTime = Math.min(resume.time, presentableEnd);
+      video.style.setProperty("--video-aspect", video.videoWidth + " / " + video.videoHeight);
+      byId("dimensions").textContent = video.videoWidth + " × " + video.videoHeight;
+      setJump(true);
+      if (resume.play) video.play().catch(() => {});
+    }, options);
+    video.addEventListener("error", () => {
+      if (video.currentSrc && video.currentSrc !== href) return;
+      byId("error").hidden = false;
+      setJump(false);
+    }, options);
+    video.src = href;
+    video.load();
+  }
+  function chooseCase(index) {
+    selected = index;
+    const entry = data[index];
+    byId("title").textContent = entry.title;
+    byId("method").textContent = entry.method;
+    const caseId = entry.id.split("/").pop();
+    byId("metadata").textContent = caseId + " · " + entry.frames + " 帧 · " + duration(entry).toFixed(3) + " 秒";
+    byId("prompt-zh").textContent = entry.promptZh;
+    byId("prompt-en").textContent = entry.prompt;
+    document.title = entry.title + " · JoyAI 视频审片";
+    caseButtons.forEach((button, i) => {
+      if (i === index) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    });
+    loadSource("comparison", { time: 0, play: false });
+  }
+  modeButtons.forEach(button => button.addEventListener("click", () => {
+    if (button.dataset.mode !== mode) loadSource(button.dataset.mode, currentIntent());
+  }));
+  jumpButtons.forEach(button => button.addEventListener("click", () => {
+    if (Number.isFinite(video.duration)) video.currentTime = video.duration * Number(button.dataset.at);
+  }));
+  byId("retry").addEventListener("click", () => loadSource(mode, currentIntent()));
+  chooseCase(0);
+})();
+</script>
+</body>
+</html>
